@@ -1,0 +1,131 @@
+import cv2
+from deepface import DeepFace
+import matplotlib.pyplot as plt
+import numpy as np
+import time
+
+# -----------------------------
+# 1. Hàm phân loại giới tính + tuổi
+# -----------------------------
+def classify_person(face_img):
+    result = DeepFace.analyze(face_img, actions=['gender', 'age'], enforce_detection=False)
+
+    gender = result['gender']  # "Man" hoặc "Woman"
+    age = result['age']
+
+    # Phân nhóm theo tuổi
+    if age <= 12:
+        age_group = "Tre em"
+    elif age <= 35:
+        age_group = "Trung nien tre"
+    elif age <= 60:
+        age_group = "Trung nien lon"
+    else:
+        age_group = "Nguoi gia"
+
+    return gender, age_group
+
+# -----------------------------
+# 2. Mở video
+# -----------------------------
+video_path = "input.mp4"
+cap = cv2.VideoCapture(video_path)
+
+fps = int(cap.get(cv2.CAP_PROP_FPS))
+frame_count = 0
+
+# -----------------------------
+# 3. Danh sách lưu dữ liệu theo thời gian
+# -----------------------------
+time_series = []  
+start_time = time.time()
+
+# -----------------------------
+# 4. Xử lý từng frame
+# -----------------------------
+while True:
+    ret, frame = cap.read()
+    if not ret:
+        break
+
+    frame_count += 1
+    
+    # Mỗi giây lấy 1 mẫu
+    if frame_count % fps == 0:
+        timestamp = time.time() - start_time
+        
+        # Detect khuôn mặt bằng DeepFace
+        try:
+            detections = DeepFace.extract_faces(frame, enforce_detection=False)
+        except:
+            detections = []
+
+        # Reset bộ đếm mỗi giây
+        male = female = 0
+        elderly = middle = children = 0
+
+        for det in detections:
+            face = det["face"]
+
+            gender, age_group = classify_person(face)
+
+            # Đếm giới tính
+            if gender == "Man":
+                male += 1
+            else:
+                female += 1
+
+            # Đếm nhóm tuổi
+            if age_group == "Tre em":
+                children += 1
+            elif age_group == "Nguoi gia":
+                elderly += 1
+            else:
+                middle += 1
+
+        # Lưu kết quả vào time-series
+        time_series.append((timestamp, male, female, elderly, middle, children))
+
+        # -----------------------------
+        # 5. Hiển thị kết quả lên video
+        # -----------------------------
+        cv2.putText(frame, f"Nam: {male}", (30,50), cv2.FONT_HERSHEY_SIMPLEX, 1, (255,0,0), 2)
+        cv2.putText(frame, f"Nu: {female}", (30,90), cv2.FONT_HERSHEY_SIMPLEX, 1, (255,0,255), 2)
+        cv2.putText(frame, f"Tre em: {children}", (30,130), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,255,255), 2)
+        cv2.putText(frame, f"Trung nien: {middle}", (30,170), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,255,0), 2)
+        cv2.putText(frame, f"Nguoi gia: {elderly}", (30,210), cv2.FONT_HERSHEY_SIMPLEX, 1, (0,0,255), 2)
+
+    # Hiển thị video
+    cv2.imshow("Video Analysis", frame)
+    if cv2.waitKey(1) & 0xFF == ord('q'):
+        break
+
+cap.release()
+cv2.destroyAllWindows()
+
+# -----------------------------
+# 6. Xuất biểu đồ Time Chart
+# -----------------------------
+times = [t[0] for t in time_series]
+male = [t[1] for t in time_series]
+female = [t[2] for t in time_series]
+elderly = [t[3] for t in time_series]
+middle = [t[4] for t in time_series]
+children = [t[5] for t in time_series]
+
+plt.figure(figsize=(12,5))
+plt.plot(times, male, label="Nam", color='blue')
+plt.plot(times, female, label="Nu", color='magenta')
+plt.plot(times, elderly, label="Nguoi gia", color='red')
+plt.plot(times, middle, label="Trung nien", color='orange')
+plt.plot(times, children, label="Tre em", color='green')
+
+plt.xlabel("Thoi gian (s)")
+plt.ylabel("So luong")
+plt.title("Bieu do luu luong theo thoi gian")
+plt.legend()
+plt.grid(True)
+plt.savefig("time_chart.png")
+
+print("Đã lưu biểu đồ: time_chart.png")
+print("Phân tích hoàn tất!")
